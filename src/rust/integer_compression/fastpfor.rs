@@ -550,9 +550,10 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
             return Err(FastPForError::NotEnoughData);
         }
         input_offset.increment();
-        let mut inexcept = init_pos
+        let meta_size_pos = init_pos
             .checked_add(where_meta)
             .ok_or(FastPForError::NotEnoughData)?;
+        let mut inexcept = meta_size_pos;
         let bytesize = input.get_val(inexcept)?;
         inexcept = inexcept
             .checked_add(1)
@@ -752,6 +753,11 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
                 }
             }
             tmp_output_offset += N as u32;
+        }
+        // The packed blocks fill every word up to the metadata size. Words left between them
+        // mean the offset or a block width is wrong, so the blocks were decoded from the wrong words.
+        if tmp_input_offset < meta_size_pos {
+            return Err(FastPForError::NotEnoughData);
         }
         // Drop the zeros `grow_to` added past the last block.
         output.truncate(tmp_output_offset as usize);
