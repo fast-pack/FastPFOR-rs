@@ -544,6 +544,11 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
         let init_pos =
             u32::try_from(input_offset.position()).map_err(|_| FastPForError::NotEnoughData)?;
         let where_meta = input.get_val(init_pos)?;
+        // The offset counts its own word, so the metadata size is at least one word past it.
+        // An offset of 0 would read the offset word as its own metadata size.
+        if where_meta == 0 {
+            return Err(FastPForError::NotEnoughData);
+        }
         input_offset.increment();
         let mut inexcept = init_pos
             .checked_add(where_meta)
