@@ -57,10 +57,12 @@ cxx-build = { version = "1.0.194", optional = true }
 [dev-dependencies]
 criterion = "0.8"
 rand = "0.10.0"
+rstest = { version = "0.29.1", default-features = false }
 
 [lints.rust]
 unused_qualifications = "warn"
 missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [lints.clippy]
 # Restrictions

@@ -36,7 +36,11 @@ const DEFAULT_PAGE_SIZE: u32 = 65536;
 
 /// Elements by which [`grow_to`] lengthens an output vector at a time: few enough (16 KiB of `u32`)
 /// to still be in the L1 cache when the kernels overwrite them.
+#[cfg(not(fuzzing))]
 const GROW_STEP: usize = 4096;
+/// Removes padding slack so output-boundary writes surface during fuzzing.
+#[cfg(fuzzing)]
+const GROW_STEP: usize = 1;
 
 /// Makes `output` at least `len` elements long, padding it with zeros [`GROW_STEP`] elements at a time.
 ///
