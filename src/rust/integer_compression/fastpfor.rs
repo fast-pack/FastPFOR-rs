@@ -325,14 +325,14 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
         while (self.bytes_container.len() & 3) != 0 {
             self.bytes_container.push(0);
         }
-        // Room for the metadata, the bitmap, and the size of each exception array.
+        // Room for the metadata size, the metadata and the bitmap. Each exception array grows
+        // the output for itself below.
         grow_to(
             output,
             tmp_output_offset as usize
                 + 1
                 + self.bytes_container.len() / 4
-                + T::BITMAP_WORDS as usize
-                + usize::from(T::WIDTH),
+                + T::BITMAP_WORDS as usize,
             0,
         );
         // Output should have 3 position as 4
@@ -356,14 +356,15 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
 
         for k in 2..=usize::from(T::WIDTH) {
             if self.data_pointers[k] != 0 {
-                output[tmp_output_offset as usize] = self.data_pointers[k] as u32;
-                tmp_output_offset += 1;
                 // Whole interleaved groups (interleaved layout only), then 32-value groups.
                 let used = self.data_pointers[k];
                 let groups = if INTERLEAVED { used / GROUP } else { 0 };
                 let words = groups * GROUP_WORDS_PER_BIT as usize * k
                     + (used - groups * GROUP).div_ceil(32) * k;
-                grow_to(output, tmp_output_offset as usize + words, 0);
+                // The array's count word, then its packed values.
+                grow_to(output, tmp_output_offset as usize + 1 + words, 0);
+                output[tmp_output_offset as usize] = used as u32;
+                tmp_output_offset += 1;
                 // The last group of 32 is packed whole; zero its unused slots (as C++ does via
                 // `resize`) so stale values from earlier pages or calls don't leak into the output.
                 self.exception_buffers[k][used..used.next_multiple_of(32)].fill(T::zero());
@@ -544,8 +545,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
         let init_pos =
             u32::try_from(input_offset.position()).map_err(|_| FastPForError::NotEnoughData)?;
         let where_meta = input.get_val(init_pos)?;
-        // The offset counts its own word, so the metadata size is at least one word past it.
-        // An offset of 0 would read the offset word as its own metadata size.
+        // The offset counts from its own word, so 0 would make that word its own metadata size.
         if where_meta == 0 {
             return Err(FastPForError::NotEnoughData);
         }
@@ -564,8 +564,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
         // conversion), and the decoder does a raw reinterpret_cast back -- both native byte
         // order. `cast_slice` is the exact Rust equivalent: a safe, zero-copy native view.
         let input_bytes: &[u8] = cast_slice(input);
-        // Bound the cursor by the metadata size, so blocks that need more metadata than the page
-        // declares are rejected instead of reading their widths from the bitmap and exception arrays.
+        // Blocks read their metadata from these `bytesize` bytes only, not from the bitmap after them.
         let meta_start = (inexcept as usize)
             .checked_mul(4)
             .ok_or(FastPForError::NotEnoughData)?;
@@ -696,8 +695,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
             };
             let block_words = words_per_group as usize * (N / group);
             let in_start = tmp_input_offset as usize;
-            // The metadata size ends the packed blocks, so a block reaching it would
-            // unpack metadata, bitmap or tail words as values.
+            // A block must not run into the metadata size word.
             if in_start
                 .checked_add(block_words)
                 .is_none_or(|end| end > meta_size_pos as usize)
@@ -756,8 +754,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
             }
             tmp_output_offset += N as u32;
         }
-        // The packed blocks fill every word up to the metadata size. Words left between them
-        // mean the offset or a block width is wrong, so the blocks were decoded from the wrong words.
+        // The packed blocks end at the metadata size word, with no words left between.
         if tmp_input_offset < meta_size_pos {
             return Err(FastPForError::NotEnoughData);
         }
