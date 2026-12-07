@@ -61,6 +61,7 @@ rand = "0.10.0"
 [lints.rust]
 unused_qualifications = "warn"
 missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [lints.clippy]
 # Restrictions
