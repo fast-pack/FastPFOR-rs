@@ -434,3 +434,9 @@ fn decode_returns_error_when_meta_offset_is_0() {
     decompress::<FastPForSequential32x256>(&[256, 0, 0], Some(256)).unwrap_err();
     decompress::<FastPForInterleaved32x128>(&[128, 0, 0], Some(128)).unwrap_err();
 }
+
+#[test]
+fn decode_returns_error_when_blocks_read_metadata_past_its_size() {
+    decompress::<FastPForSequential32x256>(&[256, 1, 1, 0, 0], Some(256)).unwrap_err();
+    decompress::<FastPForInterleaved32x128>(&[128, 1, 1, 0, 0], Some(128)).unwrap_err();
+}
