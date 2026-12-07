@@ -446,3 +446,13 @@ fn decode_returns_error_when_packed_blocks_end_before_the_metadata() {
     decompress::<FastPForSequential32x256>(&[256, 2, 0, 2, 0, 0], Some(256)).unwrap_err();
     decompress::<FastPForInterleaved32x128>(&[128, 2, 0, 2, 0, 0], Some(128)).unwrap_err();
 }
+
+#[test]
+fn decode_returns_error_when_packed_block_runs_over_the_metadata() {
+    let mut sequential = vec![256, 1, 2, 1, 0];
+    sequential.resize(5 + 5, 0x8080_8080);
+    decompress::<FastPForSequential32x256>(&sequential, Some(276)).unwrap_err();
+    let mut interleaved = vec![128, 1, 2, 1, 0];
+    interleaved.resize(5 + 1, 0x8080_8080);
+    decompress::<FastPForInterleaved32x128>(&interleaved, Some(132)).unwrap_err();
+}
