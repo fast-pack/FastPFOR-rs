@@ -563,10 +563,16 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
         // conversion), and the decoder does a raw reinterpret_cast back -- both native byte
         // order. `cast_slice` is the exact Rust equivalent: a safe, zero-copy native view.
         let input_bytes: &[u8] = cast_slice(input);
-        let mut byte_pos = (inexcept as usize)
+        // Bound the cursor by the metadata size, so blocks that need more metadata than the page
+        // declares are rejected instead of reading their widths from the bitmap and exception arrays.
+        let meta_start = (inexcept as usize)
             .checked_mul(4)
-            .filter(|&bp| bp <= input_bytes.len())
             .ok_or(FastPForError::NotEnoughData)?;
+        let meta: &[u8] = meta_start
+            .checked_add(bytesize as usize)
+            .and_then(|meta_end| input_bytes.get(meta_start..meta_end))
+            .ok_or(FastPForError::NotEnoughData)?;
+        let mut byte_pos: usize = 0;
         let length = bytesize.div_ceil(4);
         inexcept = inexcept
             .checked_add(length)
@@ -669,12 +675,12 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
 
         let run_end = this_size / N as u32;
         for _ in 0..run_end {
-            let bits = input_bytes.get_val(byte_pos)?;
+            let bits = meta.get_val(byte_pos)?;
             if bits > T::WIDTH {
                 return Err(FastPForError::NotEnoughData);
             }
             byte_pos += 1;
-            let num_exceptions = input_bytes.get_val(byte_pos)?;
+            let num_exceptions = meta.get_val(byte_pos)?;
             byte_pos += 1;
 
             let block_start = tmp_output_offset as usize;
@@ -706,7 +712,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
             tmp_input_offset += block_words as u32; // safe: checked against input.len() above
 
             if num_exceptions > 0 {
-                let maxbits = input_bytes.get_val(byte_pos)?;
+                let maxbits = meta.get_val(byte_pos)?;
                 byte_pos += 1;
                 let index = maxbits
                     .checked_sub(bits)
@@ -716,7 +722,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
                 }
                 let index = usize::from(index);
                 let count = usize::from(num_exceptions);
-                let positions = input_bytes
+                let positions = meta
                     .get(byte_pos..byte_pos + count)
                     .ok_or(FastPForError::NotEnoughData)?;
                 byte_pos += count;
