@@ -139,6 +139,11 @@ impl VariableByte<u32> {
                         break;
                     }
                 } else {
+                    // A u32 never needs a sixth byte, so the fifth must end the value.
+                    // Without the end bit, the bytes after it would belong to no value.
+                    if c < 128 {
+                        return Err(FastPForError::NotEnoughData);
+                    }
                     // For byte 4, use only 4 bits (total: 7*4 + 4 = 32 bits)
                     v |= u32::from(c & 0x0F) << 28;
                     bytes_read = 5;
@@ -170,6 +175,9 @@ impl VariableByte<u32> {
                         break;
                     }
                 } else {
+                    if c < 128 {
+                        return Err(FastPForError::NotEnoughData);
+                    }
                     // 5th byte: only 4 bits contribute (7*4 bits already used)
                     v |= u32::from(c & 0x0F) << 28;
                     decoded = true;

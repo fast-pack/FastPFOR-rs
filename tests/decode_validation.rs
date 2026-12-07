@@ -456,3 +456,10 @@ fn decode_returns_error_when_packed_block_runs_over_the_metadata() {
     interleaved.resize(5 + 1, 0x8080_8080);
     decompress::<FastPForInterleaved32x128>(&interleaved, Some(132)).unwrap_err();
 }
+
+#[test]
+fn decode_returns_error_when_tail_value_has_a_fifth_byte_without_end_bit() {
+    decompress::<FastPForSequential32x256>(&[0, 0x7f7f_7f7f, 0x0000_007f], Some(1)).unwrap_err();
+    decompress::<FastPForSequential32x256>(&[0, 0x7f7f_7f7f, 0x8181_817f, 0x8181_8181], Some(8))
+        .unwrap_err();
+}
