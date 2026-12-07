@@ -13,7 +13,8 @@ mod test_utils;
 
 use bytemuck::cast_slice_mut;
 use fastpfor::{
-    FastPForBlock, FastPForInterleaved32x128, FastPForSequential32x128, Interleaved, Sequential,
+    FastPForBlock, FastPForInterleaved32x128, FastPForSequential32x128, FastPForSequential32x256,
+    Interleaved, Sequential,
 };
 
 use crate::test_utils::{block_compress, decompress};
@@ -426,4 +427,10 @@ fn interleaved_decode_returns_error_when_exception_position_out_of_block() {
         bytes[mb_off + 1] = 200;
     }
     decompress::<FastPForInterleaved32x128>(&buf, Some(128)).unwrap_err();
+}
+
+#[test]
+fn decode_returns_error_when_meta_offset_is_0() {
+    decompress::<FastPForSequential32x256>(&[256, 0, 0], Some(256)).unwrap_err();
+    decompress::<FastPForInterleaved32x128>(&[128, 0, 0], Some(128)).unwrap_err();
 }
