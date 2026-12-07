@@ -38,7 +38,7 @@ const DEFAULT_PAGE_SIZE: u32 = 65536;
 /// to still be in the L1 cache when the kernels overwrite them.
 #[cfg(not(fuzzing))]
 const GROW_STEP: usize = 4096;
-/// causes issues to manifest earlier.
+/// Removes padding slack so output-boundary writes surface during fuzzing.
 #[cfg(fuzzing)]
 const GROW_STEP: usize = 1;
 
