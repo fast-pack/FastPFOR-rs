@@ -52,7 +52,6 @@ pub fn roundtrip_full<E: AnyLenCodec<Elem = u32>, D: AnyLenCodec<Elem = u32>>(
     assert_eq!(decompressed, data);
 }
 
-#[cfg(feature = "cpp")]
 pub fn roundtrip64<C: BlockCodec64 + Default>(data: &[u64]) {
     let mut codec = C::default();
     let mut compressed = Vec::new();
