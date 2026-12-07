@@ -139,8 +139,7 @@ impl VariableByte<u32> {
                         break;
                     }
                 } else {
-                    // A u32 never needs a sixth byte, so the fifth must end the value.
-                    // Without the end bit, the bytes after it would belong to no value.
+                    // A u32 takes at most five bytes, so the fifth must end the value.
                     if c < 128 {
                         return Err(FastPForError::NotEnoughData);
                     }
@@ -175,6 +174,7 @@ impl VariableByte<u32> {
                         break;
                     }
                 } else {
+                    // A u32 takes at most five bytes, so the fifth must end the value.
                     if c < 128 {
                         return Err(FastPForError::NotEnoughData);
                     }
