@@ -14,6 +14,7 @@ use fastpfor::{
     FastPForInterleaved64x256, FastPForSequential32x128, FastPForSequential32x256,
     FastPForSequential64x128, FastPForSequential64x256, JustCopy, Sequential, VariableByte,
 };
+use rstest::rstest;
 use test_utils::{block_roundtrip, decompress, roundtrip, roundtrip64};
 
 // ── VariableByte round-trip ───────────────────────────────────────────────────
@@ -138,30 +139,66 @@ fn blocks_with_two_exception_arrays<T: Copy + Default>(
     data
 }
 
-#[test]
-fn fastpfor_encode_every_block_count_with_a_large_exception_array_before_another() {
+#[rstest]
+#[case::sequential(roundtrip::<FastPForSequential32x256>)]
+#[case::interleaved(roundtrip::<FastPForInterleaved32x256>)]
+fn fastpfor_encode_256_value_blocks_with_a_large_exception_array_before_another(
+    #[case] codec_roundtrip: fn(&[u32]),
+) {
     for blocks in 1..=256 {
-        let data = blocks_with_two_exception_arrays(256, blocks, 1u32 << 30, u32::MAX);
-        roundtrip::<FastPForSequential32x256>(&data);
-        roundtrip::<FastPForInterleaved32x256>(&data);
-    }
-    for blocks in 1..=512 {
-        let data = blocks_with_two_exception_arrays(128, blocks, 1u32 << 30, u32::MAX);
-        roundtrip::<FastPForSequential32x128>(&data);
-        roundtrip::<FastPForInterleaved32x128>(&data);
+        codec_roundtrip(&blocks_with_two_exception_arrays(
+            256,
+            blocks,
+            1u32 << 30,
+            u32::MAX,
+        ));
     }
 }
 
-#[test]
-fn fastpfor_encode64_every_block_count_with_a_large_exception_array_before_another() {
-    for blocks in 1..=256 {
-        let data = blocks_with_two_exception_arrays(256, blocks, 1u64 << 62, u64::MAX);
-        roundtrip64::<FastPForSequential64x256>(&data);
-        roundtrip64::<FastPForInterleaved64x256>(&data);
-    }
+#[rstest]
+#[case::sequential(roundtrip::<FastPForSequential32x128>)]
+#[case::interleaved(roundtrip::<FastPForInterleaved32x128>)]
+fn fastpfor_encode_128_value_blocks_with_a_large_exception_array_before_another(
+    #[case] codec_roundtrip: fn(&[u32]),
+) {
     for blocks in 1..=512 {
-        let data = blocks_with_two_exception_arrays(128, blocks, 1u64 << 62, u64::MAX);
-        roundtrip64::<FastPForSequential64x128>(&data);
-        roundtrip64::<FastPForInterleaved64x128>(&data);
+        codec_roundtrip(&blocks_with_two_exception_arrays(
+            128,
+            blocks,
+            1u32 << 30,
+            u32::MAX,
+        ));
+    }
+}
+
+#[rstest]
+#[case::sequential(roundtrip64::<FastPForSequential64x256>)]
+#[case::interleaved(roundtrip64::<FastPForInterleaved64x256>)]
+fn fastpfor_encode64_256_value_blocks_with_a_large_exception_array_before_another(
+    #[case] codec_roundtrip: fn(&[u64]),
+) {
+    for blocks in 1..=256 {
+        codec_roundtrip(&blocks_with_two_exception_arrays(
+            256,
+            blocks,
+            1u64 << 62,
+            u64::MAX,
+        ));
+    }
+}
+
+#[rstest]
+#[case::sequential(roundtrip64::<FastPForSequential64x128>)]
+#[case::interleaved(roundtrip64::<FastPForInterleaved64x128>)]
+fn fastpfor_encode64_128_value_blocks_with_a_large_exception_array_before_another(
+    #[case] codec_roundtrip: fn(&[u64]),
+) {
+    for blocks in 1..=512 {
+        codec_roundtrip(&blocks_with_two_exception_arrays(
+            128,
+            blocks,
+            1u64 << 62,
+            u64::MAX,
+        ));
     }
 }
