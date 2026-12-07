@@ -13,8 +13,8 @@ mod test_utils;
 
 use bytemuck::cast_slice_mut;
 use fastpfor::{
-    FastPForBlock, FastPForInterleaved32x128, FastPForSequential32x128, FastPForSequential32x256,
-    Interleaved, Sequential,
+    FastPForBlock, FastPForError, FastPForInterleaved32x128, FastPForSequential32x128,
+    FastPForSequential32x256, Interleaved, Sequential,
 };
 
 use crate::test_utils::{block_compress, decompress};
@@ -455,4 +455,21 @@ fn decode_returns_error_when_packed_block_runs_over_the_metadata() {
     let mut interleaved = vec![128, 1, 2, 1, 0];
     interleaved.resize(5 + 1, 0x8080_8080);
     decompress::<FastPForInterleaved32x128>(&interleaved, Some(132)).unwrap_err();
+}
+
+#[test]
+fn decode_returns_error_when_tail_value_has_a_fifth_byte_without_end_bit() {
+    let slow_path = decompress::<FastPForSequential32x256>(&[0, 0x7f7f_7f7f, 0x0000_007f], Some(1));
+    assert!(
+        matches!(slow_path, Err(FastPForError::NotEnoughData)),
+        "{slow_path:?}"
+    );
+    let fast_path = decompress::<FastPForSequential32x256>(
+        &[0, 0x7f7f_7f7f, 0x8181_817f, 0x8181_8181],
+        Some(8),
+    );
+    assert!(
+        matches!(fast_path, Err(FastPForError::NotEnoughData)),
+        "{fast_path:?}"
+    );
 }
