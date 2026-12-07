@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0](https://github.com/fast-pack/FastPFOR-rs/compare/v0.9.1...v0.10.0) - 2026-12-07
+
+### Changed
+
+- **Breaking:** the codecs are renamed to name their wire layout, value width and block size, as `FastPFor<Layout><value bits>x<block size>`. The old names are removed:
+  - `FastPFor128`, `FastPFor256` → `FastPForSequential32x128`, `FastPForSequential32x256`
+  - `FastPForWide128`, `FastPForWide256` → `FastPForSequential64x128`, `FastPForSequential64x256`
+  - `FastPForBlock128`, `FastPForBlockWide128` (and the `256` ones) → `FastPForSequentialBlock32x128`, `FastPForSequentialBlock64x128`
+  - `FastPForSimd*` → the matching `FastPForSequential*` name: SIMD kernels are now the default (`Auto`)
+  - `FastPFor<N, T, K>` → `FastPForBlock<Sequential, T, N, K>`; `FastPForCodec<N, T, K>` → `FastPForCodec<Sequential, T, N, K>`
+  - kernels `Scalar` → `Portable`, `Simd` → `Auto`
+
+### Added
+
+- interleaved wire format, compatible with C++ SIMDFastPFor ([#105](https://github.com/fast-pack/FastPFOR-rs/pull/105))
+
+### Fixed
+
+- reject a tail value whose fifth byte has no end bit ([#119](https://github.com/fast-pack/FastPFOR-rs/pull/119))
+- reject a packed block that runs over the page's metadata ([#118](https://github.com/fast-pack/FastPFOR-rs/pull/118))
+- reject a page whose packed blocks end before its metadata ([#117](https://github.com/fast-pack/FastPFOR-rs/pull/117))
+- reject block metadata read past the page's metadata size ([#116](https://github.com/fast-pack/FastPFOR-rs/pull/116))
+- reject a page whose metadata offset is 0 ([#115](https://github.com/fast-pack/FastPFOR-rs/pull/115))
+- readme syntax
+
+### Other
+
+- faster FastPFor encoding and decoding ([#110](https://github.com/fast-pack/FastPFOR-rs/pull/110))
+- *(deps)* bump the all-actions-version-updates group across 1 directory with 5 updates ([#114](https://github.com/fast-pack/FastPFOR-rs/pull/114))
+- *(deps)* bump the all-actions-version-updates group with 2 updates ([#112](https://github.com/fast-pack/FastPFOR-rs/pull/112))
+- update wide dep, MSRV 1.89, clippy ([#111](https://github.com/fast-pack/FastPFOR-rs/pull/111))
+- update C++ dependency to latest ([#107](https://github.com/fast-pack/FastPFOR-rs/pull/107))
+- let CI publish multiple comments
+- fix CI to post comments from forks ([#108](https://github.com/fast-pack/FastPFOR-rs/pull/108))
+- *(deps)* bump the all-actions-version-updates group with 2 updates ([#104](https://github.com/fast-pack/FastPFOR-rs/pull/104))
+- *(docs)* update README
+
 ## [0.9.1](https://github.com/fast-pack/FastPFOR-rs/compare/v0.9.0...v0.9.1) - 2026-10-02
 
 ### Added
