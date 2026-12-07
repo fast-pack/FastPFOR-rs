@@ -356,14 +356,16 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
 
         for k in 2..=usize::from(T::WIDTH) {
             if self.data_pointers[k] != 0 {
-                output[tmp_output_offset as usize] = self.data_pointers[k] as u32;
-                tmp_output_offset += 1;
                 // Whole interleaved groups (interleaved layout only), then 32-value groups.
                 let used = self.data_pointers[k];
                 let groups = if INTERLEAVED { used / GROUP } else { 0 };
                 let words = groups * GROUP_WORDS_PER_BIT as usize * k
                     + (used - groups * GROUP).div_ceil(32) * k;
-                grow_to(output, tmp_output_offset as usize + words, 0);
+                // Grow for the count word too: a larger array before this one can use up the
+                // room reserved for the counts above.
+                grow_to(output, tmp_output_offset as usize + 1 + words, 0);
+                output[tmp_output_offset as usize] = used as u32;
+                tmp_output_offset += 1;
                 // The last group of 32 is packed whole; zero its unused slots (as C++ does via
                 // `resize`) so stale values from earlier pages or calls don't leak into the output.
                 self.exception_buffers[k][used..used.next_multiple_of(32)].fill(T::zero());

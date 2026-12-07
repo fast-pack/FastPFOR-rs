@@ -108,3 +108,15 @@ fn variable_byte_anylen_decompress_into_small_vec() {
     let data: Vec<u32> = (1..=20).collect();
     roundtrip::<VariableByte>(&data);
 }
+
+#[test]
+fn fastpfor_encode_large_exception_array_before_another() {
+    let data: Vec<u32> = (0..65536u32)
+        .map(|i| match i % 256 {
+            0 if i < 256 => u32::MAX,
+            0..64 => 1 << 30,
+            _ => 0,
+        })
+        .collect();
+    roundtrip::<FastPForSequential32x256>(&data);
+}
