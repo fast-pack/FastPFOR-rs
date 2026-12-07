@@ -696,9 +696,11 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
             };
             let block_words = words_per_group as usize * (N / group);
             let in_start = tmp_input_offset as usize;
+            // The metadata size ends the packed blocks, so a block reaching it would
+            // unpack metadata, bitmap or tail words as values.
             if in_start
                 .checked_add(block_words)
-                .is_none_or(|end| end > input.len())
+                .is_none_or(|end| end > meta_size_pos as usize)
             {
                 return Err(FastPForError::NotEnoughData);
             }
@@ -710,7 +712,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
                     unpack(input, in_pos, block, k, bits);
                 }
             }
-            tmp_input_offset += block_words as u32; // safe: checked against input.len() above
+            tmp_input_offset += block_words as u32; // safe: checked against meta_size_pos above
 
             if num_exceptions > 0 {
                 let maxbits = meta.get_val(byte_pos)?;
