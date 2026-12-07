@@ -325,14 +325,14 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
         while (self.bytes_container.len() & 3) != 0 {
             self.bytes_container.push(0);
         }
-        // Room for the metadata, the bitmap, and the size of each exception array.
+        // Room for the metadata size, the metadata and the bitmap. Each exception array grows
+        // the output for itself below.
         grow_to(
             output,
             tmp_output_offset as usize
                 + 1
                 + self.bytes_container.len() / 4
-                + T::BITMAP_WORDS as usize
-                + usize::from(T::WIDTH),
+                + T::BITMAP_WORDS as usize,
             0,
         );
         // Output should have 3 position as 4
@@ -361,8 +361,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
                 let groups = if INTERLEAVED { used / GROUP } else { 0 };
                 let words = groups * GROUP_WORDS_PER_BIT as usize * k
                     + (used - groups * GROUP).div_ceil(32) * k;
-                // Grow for the count word too: a larger array before this one can use up the
-                // room reserved for the counts above.
+                // The array's count word, then its packed values.
                 grow_to(output, tmp_output_offset as usize + 1 + words, 0);
                 output[tmp_output_offset as usize] = used as u32;
                 tmp_output_offset += 1;
