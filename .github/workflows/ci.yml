@@ -30,7 +30,7 @@ jobs:
         with:
           prefix-key: "v0-${{ matrix.simd_mode }}"
       - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: 'just,cargo-binstall' }
       - run: just ci-test
 
@@ -44,7 +44,7 @@ jobs:
         with: { persist-credentials: false, submodules: recursive }
       - if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: 'just' }
       - run: rustup install nightly --profile minimal
       - run: just test-publish
@@ -58,13 +58,13 @@ jobs:
         with: { persist-credentials: false, submodules: recursive }
       - if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: 'just' }
       - name: Read MSRV
         id: msrv
         run: echo "value=$(just get-msrv)" >> $GITHUB_OUTPUT
       - name: Install MSRV Rust ${{ steps.msrv.outputs.value }}
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ steps.msrv.outputs.value }}
       - run: just ci-test-msrv
@@ -97,7 +97,7 @@ jobs:
       - run: rustup toolchain install nightly
       - run: rustup default nightly
       # Install and cache `cargo-fuzz`.
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: 'cargo-fuzz@0.13.2' }
       # Build and then run the fuzz target.
       #  An explicit --target is necessary to not default to musl, which is not supported by cargo-fuzz.
@@ -120,7 +120,7 @@ jobs:
         with: { persist-credentials: false, submodules: recursive }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: 'just,cargo-llvm-cov' }
       - run: just ci-coverage
       - name: Upload coverage to Codecov
@@ -141,7 +141,7 @@ jobs:
         with: { persist-credentials: false }
       - name: Fetch base branch to detect newly added clones
         run: git fetch --no-tags --depth=1 origin "$BASE_REF"
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: 'just,cargo-binstall' }
       - run: just ci-cpd "origin/$BASE_REF"
         env:
@@ -170,7 +170,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: "v0-bench"
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: 'just' }
       - run: sudo apt-get update && sudo apt-get install -y valgrind
       # Best effort: the hosted runners are VMs, which may not expose the CPU's hardware counters.
@@ -238,7 +238,7 @@ jobs:
 #      # The full history is needed to compute versions and changelogs, and the `cpp` submodule is part of the published package.
 #      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 #        with: { fetch-depth: 0, persist-credentials: false, submodules: recursive }
-#      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+#      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
 #        with: { toolchain: stable }
 #      - name: Publish to crates.io if crate's version is newer
 #        uses: release-plz/action@b8d6b54b02889ff2ae2bb82e8b57c3a8fc1683a5 # v0.5.139
