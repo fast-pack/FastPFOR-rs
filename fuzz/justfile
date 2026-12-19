@@ -52,6 +52,9 @@ full-compare *args: (run 'encode_compare' args)
 # Run simd_compat (SIMD vs scalar byte-compatibility, both directions)
 simd-compat *args: (run 'simd_compat' args)
 
+# Run pfor (Pfor round trip, and arbitrary bytes decoded without panicking)
+pfor *args: (run 'pfor' args)
+
 # Run a single pass of every fuzz target (CI smoke test; stops after 1 iteration each).
 ci-test:
     #!/usr/bin/env bash
