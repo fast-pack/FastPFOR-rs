@@ -14,7 +14,7 @@ use crate::rust::integer_compression::fastpfor_int::FastPForInt;
 use crate::rust::kernels::lanes::{decode_page_lanes, encode_page_lanes};
 use crate::rust::kernels::lanes_wide::Wide;
 use crate::rust::kernels::portable::{decode_page_scalar, encode_page_scalar};
-use crate::rust::kernels::{Auto, Layout, pack_narrowed, private, unpack_narrowed};
+use crate::rust::kernels::{Auto, Layout, UnpackJob, pack_narrowed, private, unpack_narrowed};
 
 /// Isolated so that [`Avx2::detect`] is the only way to construct the token, even within this file.
 mod token {
@@ -349,6 +349,23 @@ fn decode_page_u32<L: Layout, const N: usize>(
         output,
         output_offset,
         this_size,
+        #[inline(always)]
+        |src, inpos, out, outpos, bit| unpack32_body!(src, inpos, out, outpos, bit),
+    )
+}
+
+/// Runs `job` with the AVX2 kernels.
+pub(super) fn run_unpack<J: UnpackJob>(_token: Avx2, job: J) -> J::Output {
+    #[expect(unsafe_code, reason = "calls the #[target_feature] AVX2 job runner")]
+    // SAFETY: the `Avx2` token proves the CPU supports AVX2.
+    unsafe {
+        run_unpack_avx2(job)
+    }
+}
+
+#[target_feature(enable = "avx2")]
+fn run_unpack_avx2<J: UnpackJob>(job: J) -> J::Output {
+    job.run(
         #[inline(always)]
         |src, inpos, out, outpos, bit| unpack32_body!(src, inpos, out, outpos, bit),
     )

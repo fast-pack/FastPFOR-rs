@@ -2,7 +2,7 @@ use std::fmt::Debug;
 use std::io::Cursor;
 
 use crate::FastPForResult;
-use crate::rust::integer_compression::fastpfor::FastPForBlock;
+use crate::rust::integer_compression::fastpfor::{FastPForBlock, UnpackFn};
 use crate::rust::integer_compression::fastpfor_int::FastPForInt;
 
 #[cfg(all(feature = "simd", target_arch = "x86_64"))]
@@ -96,6 +96,41 @@ pub fn with_simd_fallback<R>(f: impl FnOnce() -> R) -> R {
     let result = f();
     FORCE_FALLBACK.set(previous);
     result
+}
+
+/// A decoding loop over `u32` bit-packed in the [`Sequential`] layout, run by [`run_unpack`] with the best kernel.
+pub(crate) trait UnpackJob {
+    type Output;
+
+    /// Runs the job. `unpack` unpacks the 32-value group at `src[inpos..]` into `out[outpos..outpos + 32]`.
+    /// Implementations must be `#[inline(always)]` so the kernel inlines into the AVX2 caller.
+    fn run(self, unpack: impl UnpackFn<u32>) -> Self::Output;
+}
+
+/// Runs `job` with the fastest kernels of this build: AVX2 on `x86_64` when the CPU has it (detected once here, for
+/// the whole job), NEON on little-endian `aarch64`, the portable ones elsewhere.
+pub(crate) fn run_unpack<J: UnpackJob>(job: J) -> J::Output {
+    #[cfg(all(feature = "simd", target_arch = "x86_64"))]
+    if let Some(token) = avx2::Avx2::detect() {
+        return avx2::run_unpack(token, job);
+    }
+    #[cfg(all(
+        feature = "simd",
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    {
+        use neon::NeonInt as _;
+        job.run(u32::unpack_neon)
+    }
+    #[cfg(not(all(
+        feature = "simd",
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    )))]
+    job.run(<u32 as FastPForInt>::fast_unpack)
 }
 
 /// An implementation of the page kernels, as reported by [`implementation`].

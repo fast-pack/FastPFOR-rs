@@ -84,6 +84,7 @@ jobs:
           - decode_oracle
           - decode_arbitrary
           - fastpfor_u64
+          - pfor
           - compare_fastpfor_128
           - encode_compare
           - simd_compat

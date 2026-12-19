@@ -160,6 +160,30 @@ codec.decode_blocks(&encoded, Some(u32::try_from(blocks.len() * 256).expect("blo
 assert_eq!(decoded, input);
 ```
 
+### Short arrays: `Pfor`
+
+`FastPFor` needs whole 128- or 256-value blocks, inside pages, and codes the remaining values with `VariableByte`.
+For arrays of a few dozen to a few hundred values, `Pfor` is smaller: a byte-oriented patched frame-of-reference
+codec with one header byte per chunk, and the few large values of a chunk stored apart, so they do not widen the rest.
+It exists only in Rust (there is no C++ counterpart), for `u32` and `u64`; `u32` decoding uses the SIMD kernels. The count and the chunk size are not
+stored: keep them with the data, and use `max_values` to reject a corrupt count before allocating for it.
+The [format](https://docs.rs/fastpfor/latest/fastpfor/struct.Pfor.html) is in the API docs.
+
+```rust
+use fastpfor::Pfor;
+
+let pfor = Pfor::new(128).unwrap();
+let input: Vec<u32> = (0..100).map(|i| if i == 7 { 100_000 } else { i % 8 }).collect();
+
+let mut encoded = Vec::new();
+pfor.encode(&input, &mut encoded);
+
+let mut decoded = vec![0; input.len()];
+pfor.decode(&encoded, &mut decoded).unwrap();
+
+assert_eq!(decoded, input);
+```
+
 ### C++ Wrapper (`cpp` feature)
 
 Enable the `cpp` feature in `Cargo.toml`:
@@ -235,6 +259,7 @@ The `FastPFor` codecs are listed under [Wire format](#wire-format). They are `Co
 | `FastPForInterleaved32x*`, `FastPForInterleaved64x*` | Interleaved format (C++ `SIMDFastPFor`), any length, `u32` or `u64` |
 | `FastPForSequentialBlock*`, `FastPForInterleavedBlock*` | The same, for whole blocks only                                  |
 | `FastPForBlock`        | `FastPFor` for whole blocks only, generically: `FastPForBlock<Format, T, BLOCK_SIZE>` |
+| `Pfor`                 | Byte-oriented patched frame-of-reference for short arrays, `u32` or `u64`; see [above](#short-arrays-pfor) |
 | `VariableByte`         | Variable-byte encoding, MSB is opposite to protobuf's varint                        |
 | `JustCopy`             | No compression; useful as a baseline                                                |
 
