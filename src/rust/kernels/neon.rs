@@ -153,7 +153,7 @@ fn swizzle(v: u32x4, idx: [i8; 16]) -> u32x4 {
 
 #[inline]
 fn load4(src: &[u32], at: usize) -> u32x4 {
-    u32x4::new(src[at..at + 4].try_into().expect("4-word subslice"))
+    u32x4::from(<[u32; 4]>::try_from(&src[at..at + 4]).expect("4-word subslice"))
 }
 
 struct Unpack32Layout {
@@ -207,8 +207,8 @@ fn unpack32_bits<const B: u32>(src: &[u32], out: &mut [u32; 32]) {
     let mask = u32x4::splat((1u32 << B) - 1);
     for c in 0..8 {
         let w = layout.word_off[c];
-        let lo = swizzle(load4(src, w), layout.lo[c]) >> u32x4::new(layout.shift_lo[c]);
-        let hi = swizzle(load4(src, w + 1), layout.hi[c]) << u32x4::new(layout.shift_hi[c]);
+        let lo = swizzle(load4(src, w), layout.lo[c]) >> u32x4::from(layout.shift_lo[c]);
+        let hi = swizzle(load4(src, w + 1), layout.hi[c]) << u32x4::from(layout.shift_hi[c]);
         out[4 * c..4 * c + 4].copy_from_slice(&((lo | hi) & mask).to_array());
     }
 }
@@ -315,10 +315,10 @@ fn pack32_chunk<const B: u32, const J: usize>(src: &[u32; 32], out: &mut [u8]) {
     for (h, acc) in acc.iter_mut().enumerate().take(regs) {
         for starts in &layout.starts[..layout.rounds] {
             let term = &starts[h];
-            *acc |= select32(v0, v1, term) << u32x4::new(term.shift);
+            *acc |= select32(v0, v1, term) << u32x4::from(term.shift);
         }
         let term = &layout.straddle[h];
-        *acc |= select32(v0, v1, term) >> u32x4::new(term.shift);
+        *acc |= select32(v0, v1, term) >> u32x4::from(term.shift);
     }
     let bytes: [u8; 32] = cast([acc[0].to_array(), acc[1].to_array()]);
     let off = const { J * B as usize };

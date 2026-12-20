@@ -38,7 +38,9 @@ impl Lane for W32 {
     }
     #[inline(always)]
     fn from_elems(src: &[u32]) -> Self {
-        Self(u32x4::new(src[..4].try_into().expect("4-element subslice")))
+        Self(u32x4::from(
+            <[u32; 4]>::try_from(&src[..4]).expect("4-element subslice"),
+        ))
     }
     #[inline(always)]
     fn to_elems(self, out: &mut [u32]) {
@@ -89,7 +91,9 @@ impl Lane for W64 {
     }
     #[inline(always)]
     fn from_elems(src: &[u64]) -> Self {
-        Self(u64x2::new(src[..2].try_into().expect("2-element subslice")))
+        Self(u64x2::from(
+            <[u64; 2]>::try_from(&src[..2]).expect("2-element subslice"),
+        ))
     }
     #[inline(always)]
     fn to_elems(self, out: &mut [u64]) {
