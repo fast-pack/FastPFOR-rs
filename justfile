@@ -90,7 +90,7 @@ ci-test-msrv-with-toolchain:
 # Clean all build artifacts
 clean:
     cargo clean
-    cd fuzz && cargo clean && rm -f Cargo.lock
+    cd fuzz && cargo clean
 
 # Run cargo clippy to lint the code
 clippy *args:
@@ -207,9 +207,11 @@ udeps:  (cargo-install 'cargo-udeps')
     cargo +nightly udeps --workspace --all-targets --features _all_compatible
 
 # Update all dependencies, including breaking changes. Requires nightly toolchain (install with `rustup install nightly`)
-update:
-    cargo +nightly -Z unstable-options update --breaking
+update:  (cargo-install 'cargo-upgrade' 'cargo-edit')
+    cargo upgrade --incompatible --compatible ignore
     cargo update
+    cd fuzz && cargo upgrade --incompatible --compatible ignore
+    cd fuzz && cargo update
 
 # Ensure that a certain command is available
 [private]
