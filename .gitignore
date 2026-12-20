@@ -23,5 +23,3 @@ temp/
 tmp/
 venv/
 
-# This is a library, so the lock file is not committed.
-Cargo.lock
