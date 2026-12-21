@@ -160,6 +160,33 @@ codec.decode_blocks(&encoded, Some(u32::try_from(blocks.len() * 256).expect("blo
 assert_eq!(decoded, input);
 ```
 
+### Short arrays: `Pfor`
+
+`Pfor` is for arrays of a few dozen to a few thousand `u32` or `u64` values, in Rust only. `FastPFor` works on blocks of
+128 or 256 values and codes the rest with `VariableByte`, which does not pay off for short arrays. `Pfor` cuts the array
+into chunks and stores the few large values of a chunk apart, so they do not widen the others.
+
+You keep the count and the chunk size, as they are not stored. `max_values` rejects a corrupt count before you allocate
+for it, and `encode_below` encodes only if the result is smaller than a limit. The
+[format](https://docs.rs/fastpfor/latest/fastpfor/struct.Pfor.html) is in the API docs.
+
+Prior art: Lucene's `PForDeltaDocIdSet` has nearly the same format. The width search is `OptPFD` (Yan, Ding and Suel, 2009).
+
+```rust
+use fastpfor::Pfor;
+
+let pfor = Pfor::new(128).unwrap();
+let input: Vec<u32> = (0..100).map(|i| if i == 7 { 100_000 } else { i % 8 }).collect();
+
+let mut encoded = Vec::new();
+pfor.encode(&input, &mut encoded);
+
+let mut decoded = vec![0; input.len()];
+pfor.decode(&encoded, &mut decoded).unwrap();
+
+assert_eq!(decoded, input);
+```
+
 ### C++ Wrapper (`cpp` feature)
 
 Enable the `cpp` feature in `Cargo.toml`:
@@ -235,6 +262,7 @@ The `FastPFor` codecs are listed under [Wire format](#wire-format). They are `Co
 | `FastPForInterleaved32x*`, `FastPForInterleaved64x*` | Interleaved format (C++ `SIMDFastPFor`), any length, `u32` or `u64` |
 | `FastPForSequentialBlock*`, `FastPForInterleavedBlock*` | The same, for whole blocks only                                  |
 | `FastPForBlock`        | `FastPFor` for whole blocks only, generically: `FastPForBlock<Format, T, BLOCK_SIZE>` |
+| `Pfor`                 | Byte-oriented patched frame-of-reference for short arrays, `u32` or `u64`; see [above](#short-arrays-pfor) |
 | `VariableByte`         | Variable-byte encoding, MSB is opposite to protobuf's varint                        |
 | `JustCopy`             | No compression; useful as a baseline                                                |
 

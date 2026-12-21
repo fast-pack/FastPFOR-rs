@@ -14,6 +14,9 @@ pub enum FastPForError {
     #[error("Not enough data in the input buffer")]
     NotEnoughData,
 
+    #[error("Corrupt Pfor data: {0}")]
+    CorruptPfor(&'static str),
+
     #[error("Output buffer too small")]
     OutputBufferTooSmall,
 

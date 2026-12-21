@@ -3,6 +3,7 @@ mod cursor;
 mod fastpfor_codec;
 mod integer_compression;
 mod kernels;
+mod pfor;
 
 pub use composite::CompositeCodec;
 /// Any-length `FastPFOR` codecs, named `FastPFor<Layout><value bits>x<block size>`.
@@ -23,3 +24,4 @@ pub use integer_compression::variable_byte::VariableByte;
 pub use kernels::{Auto, Interleaved, Kernels, Layout, Portable, Sequential};
 #[cfg(feature = "__testing")]
 pub use kernels::{Implementation, implementation, with_simd_fallback};
+pub use pfor::{Pfor, PforInt};
