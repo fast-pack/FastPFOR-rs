@@ -160,7 +160,7 @@ const TOO_WIDE: FastPForError = FastPForError::CorruptPfor("value wider than the
 /// Writes bit fields to the end of a byte vector, least significant bit first.
 struct BitWriter<'a> {
     out: &'a mut Vec<u8>,
-    /// Bits not written yet: fewer than 8 after each `write`, plus up to 64 for the next field.
+    /// Bits not written yet: fewer than 64 after each `write`.
     acc: u128,
     pending: u8,
 }
@@ -174,22 +174,22 @@ impl<'a> BitWriter<'a> {
         }
     }
 
-    /// Writes the low `bits` bits of `field`; the others must be zeros.
+    /// Writes the low `bits` bits of `field`, up to 64; the others must be zeros.
     fn write(&mut self, field: u64, bits: u8) {
         self.acc |= u128::from(field) << self.pending;
         self.pending += bits;
-        while self.pending >= 8 {
-            self.out.push(self.acc.to_le_bytes()[0]);
-            self.acc >>= 8;
-            self.pending -= 8;
+        // Eight bytes at a time.
+        if self.pending >= 64 {
+            self.out.extend_from_slice(&self.acc.to_le_bytes()[..8]);
+            self.acc >>= 64;
+            self.pending -= 64;
         }
     }
 
-    /// Writes the last byte, padded with zeros.
+    /// Writes the bytes left, the last one padded with zeros.
     fn finish(self) {
-        if self.pending > 0 {
-            self.out.push(self.acc.to_le_bytes()[0]);
-        }
+        let len = usize::from(self.pending.div_ceil(8));
+        self.out.extend_from_slice(&self.acc.to_le_bytes()[..len]);
     }
 }
 
