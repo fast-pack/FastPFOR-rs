@@ -162,15 +162,17 @@ assert_eq!(decoded, input);
 
 ### Short arrays: `Pfor`
 
-`Pfor` is for arrays of a few dozen to a few thousand `u32` or `u64` values, in Rust only. `FastPFor` works on blocks of
-128 or 256 values and codes the rest with `VariableByte`, which does not pay off for short arrays. `Pfor` cuts the array
-into chunks and stores the few large values of a chunk apart, so they do not widen the others.
+`Pfor` is for arrays of a few dozen to a few thousand `u32` or `u64` values, in Rust only.
+`FastPFor` works on blocks of 128 or 256 values and codes the rest with `VariableByte`, which does not pay off for short arrays.
+`Pfor` cuts the array into chunks and stores the few large values of a chunk apart, so they do not widen the others.
 
-You keep the count and the chunk size, as they are not stored. `max_values` rejects a corrupt count before you allocate
-for it, and `encode_below` encodes only if the result is smaller than a limit. The
-[format](https://docs.rs/fastpfor/latest/fastpfor/struct.Pfor.html) is in the API docs.
+You keep the count and the chunk size, as they are not stored.
+`max_values` rejects a corrupt count before you allocate for it, and `encode_below` encodes only if the result is smaller than a limit.
+The [format](https://docs.rs/fastpfor/latest/fastpfor/struct.Pfor.html) is in the API docs.
 
-Prior art: Lucene's `PForDeltaDocIdSet` has nearly the same format. The width search is `OptPFD` (Yan, Ding and Suel, 2009).
+Prior art:
+- Lucene's `PForDeltaDocIdSet` has nearly the same format.
+- The width search is `OptPFD` (Yan, Ding and Suel, 2009).
 
 ```rust
 use fastpfor::Pfor;
