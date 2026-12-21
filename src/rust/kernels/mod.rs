@@ -98,6 +98,93 @@ pub fn with_simd_fallback<R>(f: impl FnOnce() -> R) -> R {
     result
 }
 
+/// Packs and unpacks groups of 32 values of `T` in the [`Sequential`] bit layout.
+pub trait BitPacker<T>: Copy {
+    /// Packs the 32 values at `src[inpos..]` into `out[outpos..]`.
+    fn pack(self, src: &[T], inpos: usize, out: &mut [u32], outpos: usize, bit: u8);
+
+    /// Unpacks the group at `src[inpos..]` into `out[outpos..outpos + 32]`.
+    fn unpack(self, src: &[u32], inpos: usize, out: &mut [T], outpos: usize, bit: u8);
+}
+
+/// A loop that packs or unpacks with the best kernels of this build, which [`dispatch`] picks.
+///
+/// Rust has no generic closures, so the loop is a method of a type instead of an argument of `dispatch`. On AVX2 it
+/// must run inside the `#[target_feature]` function, or the kernels cannot inline into it; the `pulp` crate's `WithSimd`
+/// does the same.
+pub trait WithBitPacker<T> {
+    type Output;
+
+    fn run(self, packer: impl BitPacker<T>) -> Self::Output;
+}
+
+/// The kernels of a pair of functions.
+#[derive(Clone, Copy)]
+pub struct FnPacker<P, U> {
+    pack: P,
+    unpack: U,
+}
+
+impl<P, U> FnPacker<P, U> {
+    /// Takes the functions in this form, so that closures get their argument types from it.
+    pub fn new<T>(pack: P, unpack: U) -> Self
+    where
+        P: Fn(&[T], usize, &mut [u32], usize, u8),
+        U: Fn(&[u32], usize, &mut [T], usize, u8),
+    {
+        Self { pack, unpack }
+    }
+}
+
+impl<T, P, U> BitPacker<T> for FnPacker<P, U>
+where
+    P: Fn(&[T], usize, &mut [u32], usize, u8) + Copy,
+    U: Fn(&[u32], usize, &mut [T], usize, u8) + Copy,
+{
+    #[expect(
+        clippy::inline_always,
+        reason = "the kernel must inline into the AVX2 caller"
+    )]
+    #[inline(always)]
+    fn pack(self, src: &[T], inpos: usize, out: &mut [u32], outpos: usize, bit: u8) {
+        (self.pack)(src, inpos, out, outpos, bit);
+    }
+
+    #[expect(
+        clippy::inline_always,
+        reason = "the kernel must inline into the AVX2 caller"
+    )]
+    #[inline(always)]
+    fn unpack(self, src: &[u32], inpos: usize, out: &mut [T], outpos: usize, bit: u8) {
+        (self.unpack)(src, inpos, out, outpos, bit);
+    }
+}
+
+/// Runs `job` with the fastest kernels of this build: AVX2 on `x86_64` when the CPU has it (detected once here, for
+/// the whole job), NEON on little-endian `aarch64`, the portable ones elsewhere.
+pub(crate) fn dispatch<T: FastPForInt, J: WithBitPacker<T>>(job: J) -> J::Output {
+    #[cfg(all(feature = "simd", target_arch = "x86_64"))]
+    if let Some(token) = avx2::Avx2::detect() {
+        return T::run_avx2(token, job);
+    }
+    #[cfg(all(
+        feature = "simd",
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    {
+        job.run(FnPacker::new(T::pack_neon, T::unpack_neon))
+    }
+    #[cfg(not(all(
+        feature = "simd",
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    )))]
+    job.run(FnPacker::new(T::fast_pack, T::fast_unpack))
+}
+
 /// An implementation of the page kernels, as reported by [`implementation`].
 #[cfg(feature = "__testing")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
