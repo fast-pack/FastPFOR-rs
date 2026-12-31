@@ -42,7 +42,7 @@ pub use rust::{
     FastPForInterleavedBlock64x256, FastPForSequential32x128, FastPForSequential32x256,
     FastPForSequential64x128, FastPForSequential64x256, FastPForSequentialBlock32x128,
     FastPForSequentialBlock32x256, FastPForSequentialBlock64x128, FastPForSequentialBlock64x256,
-    Interleaved, JustCopy, Kernels, Layout, Portable, Sequential, VariableByte,
+    Interleaved, JustCopy, Kernels, Layout, Pfor, PforInt, Portable, Sequential, VariableByte,
 };
 
 #[cfg(feature = "__testing")]

@@ -74,3 +74,9 @@ name = "simd_compat"
 path = "fuzz_targets/simd_compat.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "pfor"
+path = "fuzz_targets/pfor.rs"
+test = false
+doc = false

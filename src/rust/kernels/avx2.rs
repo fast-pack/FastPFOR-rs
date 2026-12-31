@@ -14,7 +14,9 @@ use crate::rust::integer_compression::fastpfor_int::FastPForInt;
 use crate::rust::kernels::lanes::{decode_page_lanes, encode_page_lanes};
 use crate::rust::kernels::lanes_wide::Wide;
 use crate::rust::kernels::portable::{decode_page_scalar, encode_page_scalar};
-use crate::rust::kernels::{Auto, Layout, pack_narrowed, private, unpack_narrowed};
+use crate::rust::kernels::{
+    Auto, FnPacker, Layout, WithBitPacker, pack_narrowed, private, unpack_narrowed,
+};
 
 /// Isolated so that [`Avx2::detect`] is the only way to construct the token, even within this file.
 mod token {
@@ -158,6 +160,9 @@ pub trait Avx2Int: Sized {
     ) -> FastPForResult<()>
     where
         Self: FastPForInt;
+
+    /// Runs `job` with the AVX2 pack and unpack kernels.
+    fn run_avx2<J: WithBitPacker<Self>>(token: Avx2, job: J) -> J::Output;
 }
 
 impl Avx2Int for u32 {
@@ -194,6 +199,15 @@ impl Avx2Int for u32 {
             decode_page_u32(codec, input, input_offset, output, output_offset, this_size)
         }
     }
+
+    #[inline]
+    fn run_avx2<J: WithBitPacker<Self>>(_token: Avx2, job: J) -> J::Output {
+        #[expect(unsafe_code, reason = "calls the #[target_feature] AVX2 job runner")]
+        // SAFETY: the `Avx2` token proves the CPU supports AVX2.
+        unsafe {
+            run_u32(job)
+        }
+    }
 }
 
 impl Avx2Int for u64 {
@@ -228,6 +242,15 @@ impl Avx2Int for u64 {
         // SAFETY: the `Avx2` token proves the CPU supports AVX2.
         unsafe {
             decode_page_u64(codec, input, input_offset, output, output_offset, this_size)
+        }
+    }
+
+    #[inline]
+    fn run_avx2<J: WithBitPacker<Self>>(_token: Avx2, job: J) -> J::Output {
+        #[expect(unsafe_code, reason = "calls the #[target_feature] AVX2 job runner")]
+        // SAFETY: the `Avx2` token proves the CPU supports AVX2.
+        unsafe {
+            run_u64(job)
         }
     }
 }
@@ -352,6 +375,26 @@ fn decode_page_u32<L: Layout, const N: usize>(
         #[inline(always)]
         |src, inpos, out, outpos, bit| unpack32_body!(src, inpos, out, outpos, bit),
     )
+}
+
+#[target_feature(enable = "avx2")]
+fn run_u32<J: WithBitPacker<u32>>(job: J) -> J::Output {
+    job.run(FnPacker::new(
+        #[inline(always)]
+        |src, inpos, out, outpos, bit| pack32_body!(src, inpos, out, outpos, bit),
+        #[inline(always)]
+        |src, inpos, out, outpos, bit| unpack32_body!(src, inpos, out, outpos, bit),
+    ))
+}
+
+#[target_feature(enable = "avx2")]
+fn run_u64<J: WithBitPacker<u64>>(job: J) -> J::Output {
+    job.run(FnPacker::new(
+        #[inline(always)]
+        |src, inpos, out, outpos, bit| pack64_body!(src, inpos, out, outpos, bit),
+        #[inline(always)]
+        |src, inpos, out, outpos, bit| unpack64_body!(src, inpos, out, outpos, bit),
+    ))
 }
 
 #[target_feature(enable = "avx2")]

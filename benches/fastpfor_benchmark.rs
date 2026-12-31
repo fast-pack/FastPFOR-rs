@@ -5,10 +5,9 @@
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-#[cfg(feature = "cpp")]
-use fastpfor::AnyLenCodec;
 use fastpfor::{
-    Auto, BlockCodec, FastPForBlock, Interleaved, Portable, Sequential, slice_to_blocks,
+    AnyLenCodec, Auto, BlockCodec, FastPForBlock, FastPForCodec, Interleaved, Pfor, Portable,
+    Sequential, slice_to_blocks,
 };
 
 // Shared helpers live in `src/bench_utils.rs` (library exposes the same file only under `cfg(test)`).
@@ -114,6 +113,53 @@ fn benchmark_roundtrip(c: &mut Criterion) {
                         )
                         .unwrap();
                     black_box(decompressed.len())
+                });
+            },
+        );
+    }
+    group.finish();
+}
+
+/// Short arrays, where `Pfor` replaces `FastPFor` and its `VariableByte` tail.
+/// `Pfor`, and for comparison `FastPFor` (any length, best kernels), on the same short and long arrays.
+fn benchmark_pfor(c: &mut Criterion) {
+    let pfor = Pfor::new(128).unwrap();
+    let mut fastpfor = FastPForCodec::<Sequential, u32, 128, Auto>::default();
+    let mut group = c.benchmark_group("pfor");
+    for len in [16, 100, 1000, 65536] {
+        let data = generate_uniform_data_small_value_distribution(len);
+        let mut encoded = Vec::new();
+        pfor.encode(&data, &mut encoded);
+        let mut decoded = vec![0u32; len];
+        let mut fastpfor_encoded = Vec::new();
+        fastpfor.encode(&data, &mut fastpfor_encoded).unwrap();
+        let expected_len = Some(u32::try_from(len).unwrap());
+        group.throughput(Throughput::Elements(len as u64));
+        group.bench_with_input(BenchmarkId::new("encode", len), &data, |b, data| {
+            let mut out = Vec::new();
+            b.iter(|| {
+                out.clear();
+                pfor.encode(black_box(data), &mut out);
+                black_box(out.len())
+            });
+        });
+        group.bench_with_input(BenchmarkId::new("decode", len), &encoded, |b, encoded| {
+            b.iter(|| {
+                pfor.decode(black_box(encoded), &mut decoded).unwrap();
+                black_box(decoded.len())
+            });
+        });
+        group.bench_with_input(
+            BenchmarkId::new("fastpfor_decode", len),
+            &fastpfor_encoded,
+            |b, encoded| {
+                let mut out = Vec::with_capacity(len);
+                b.iter(|| {
+                    out.clear();
+                    fastpfor
+                        .decode(black_box(encoded), &mut out, expected_len)
+                        .unwrap();
+                    black_box(out.len())
                 });
             },
         );
@@ -468,6 +514,7 @@ criterion_group!(
     benchmark_decompression,
     benchmark_roundtrip,
     benchmark_block_sizes,
+    benchmark_pfor,
     benchmark_compression_ratio,
     benchmark_scalar_vs_simd,
 );
