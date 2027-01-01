@@ -7,7 +7,14 @@ use std::ops::{BitOrAssign, Index, IndexMut};
 use num_traits::PrimInt;
 
 use crate::helpers::GetWithErr;
-use crate::rust::integer_compression::{bit_pack32, bit_pack64, bit_unpack32};
+#[cfg(target_family = "wasm")]
+use crate::rust::integer_compression::bit_pack_compact::{pack32, pack64, unpack32, unpack64};
+#[cfg(not(target_family = "wasm"))]
+use crate::rust::integer_compression::{
+    bit_pack32::fast_pack as pack32,
+    bit_pack64::{pack_wide as pack64, unpack_wide as unpack64},
+    bit_unpack32::fast_unpack as unpack32,
+};
 use crate::rust::kernels::{LaneElem, SimdInt};
 use crate::{FastPForError, FastPForResult};
 
@@ -80,15 +87,21 @@ impl FastPForInt for u32 {
     // inlined kernel and then exceeds the inline threshold, so `decode_page`/`encode_page` would
     // emit a real call per 32-value group instead of inlining the kernel (as the concrete `u32`
     // code on `main` does). See the packing-kernel benchmarks.
-    #[inline(always)]
-    #[allow(clippy::inline_always, reason = "thin forwarder; see comment above")]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        inline(always),
+        allow(clippy::inline_always, reason = "thin forwarder; see comment above")
+    )]
     fn fast_pack(src: &[Self], inpos: usize, out: &mut [u32], outpos: usize, bit: u8) {
-        bit_pack32::fast_pack(src, inpos, out, outpos, bit);
+        pack32(src, inpos, out, outpos, bit);
     }
-    #[inline(always)]
-    #[allow(clippy::inline_always, reason = "thin forwarder; see comment above")]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        inline(always),
+        allow(clippy::inline_always, reason = "thin forwarder; see comment above")
+    )]
     fn fast_unpack(src: &[u32], inpos: usize, out: &mut [Self], outpos: usize, bit: u8) {
-        bit_unpack32::fast_unpack(src, inpos, out, outpos, bit);
+        unpack32(src, inpos, out, outpos, bit);
     }
     #[inline]
     fn write_bitmap(bitmap: Self, out: &mut [u32]) {
@@ -120,15 +133,21 @@ impl FastPForInt for u64 {
     }
 
     // `inline(always)`: forward directly to the wide kernel (see the `u32` impl for rationale).
-    #[inline(always)]
-    #[allow(clippy::inline_always, reason = "thin forwarder; see comment above")]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        inline(always),
+        allow(clippy::inline_always, reason = "thin forwarder; see comment above")
+    )]
     fn fast_pack(src: &[Self], inpos: usize, out: &mut [u32], outpos: usize, bit: u8) {
-        bit_pack64::pack_wide(src, inpos, out, outpos, bit);
+        pack64(src, inpos, out, outpos, bit);
     }
-    #[inline(always)]
-    #[allow(clippy::inline_always, reason = "thin forwarder; see comment above")]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        inline(always),
+        allow(clippy::inline_always, reason = "thin forwarder; see comment above")
+    )]
     fn fast_unpack(src: &[u32], inpos: usize, out: &mut [Self], outpos: usize, bit: u8) {
-        bit_pack64::unpack_wide(src, inpos, out, outpos, bit);
+        unpack64(src, inpos, out, outpos, bit);
     }
     #[inline]
     fn write_bitmap(bitmap: Self, out: &mut [u32]) {

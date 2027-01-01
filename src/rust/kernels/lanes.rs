@@ -125,119 +125,204 @@ pub trait LaneElem: Sized {
     );
 }
 
-// The row functions index with constants, so they are expanded once per row instead of looped:
-// LLVM does not reliably unroll a 32- or 64-iteration body this size. A group has as many rows as
-// the lane has bits, so `u32` expands 32 rows and `u64` expands 64, and each only for its own width.
-macro_rules! for_rows {
-    (32, $v:ty, $row:ident::<$b:ident> $args:tt) => {
-        for_rows!(@rows $v, $row, $b, $args;
-            0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31)
-    };
-    (64, $v:ty, $row:ident::<$b:ident> $args:tt) => {
-        for_rows!(@rows $v, $row, $b, $args;
-            0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31
-            32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47
-            48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63)
-    };
-    (@rows $v:ty, $row:ident, $b:ident, $args:tt; $($r:literal)*) => {
-        $($row::<$v, $b, $r> $args;)*
-    };
-}
+#[cfg(not(target_family = "wasm"))]
+mod unrolled {
+    use super::Lane;
 
-/// Unpacks row `R` (the `R`th value of every lane) at `B` bits.
-#[inline(always)]
-fn unpack_row<V: Lane, const B: usize, const R: usize>(input: &[u32], mask: V, out: &mut [V::E]) {
-    let bits = V::BITS as usize;
-    let (w, s) = (R * B / bits, R * B % bits);
-    let lo = V::from_words(&input[4 * w..]).shr(s as u32);
-    let value = if s + B > bits {
-        lo.or(V::from_words(&input[4 * (w + 1)..]).shl((bits - s) as u32))
-    } else {
-        lo
-    };
-    value.and(mask).to_elems(&mut out[V::LANES * R..]);
-}
-
-/// Packs row `R` at `B` bits. `state` is the word being built and the bits carried into the next word.
-#[inline(always)]
-fn pack_row<V: Lane, const B: usize, const R: usize>(
-    src: &[V::E],
-    mask: V,
-    out: &mut [u32],
-    state: &mut (V, V),
-) {
-    let bits = V::BITS as usize;
-    let (w, s) = (R * B / bits, R * B % bits);
-    if R > 0 && w != (R - R.min(1)) * B / bits {
-        // This row starts the next word: store the finished one. Words are written in order
-        // so only two accumulators are live, instead of all `B` of them.
-        state.0.to_words(&mut out[4 * (w - 1)..]);
-        state.0 = state.1;
-        state.1 = V::zero();
+    // The row functions index with constants, so they are expanded once per row instead of looped:
+    // LLVM does not reliably unroll a 32- or 64-iteration body this size. A group has as many rows as
+    // the lane has bits, so `u32` expands 32 rows and `u64` expands 64, and each only for its own width.
+    macro_rules! for_rows {
+        (32, $v:ty, $row:ident::<$b:ident> $args:tt) => {
+            for_rows!(@rows $v, $row, $b, $args;
+                0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31)
+        };
+        (64, $v:ty, $row:ident::<$b:ident> $args:tt) => {
+            for_rows!(@rows $v, $row, $b, $args;
+                0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31
+                32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47
+                48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63)
+        };
+        (@rows $v:ty, $row:ident, $b:ident, $args:tt; $($r:literal)*) => {
+            $($row::<$v, $b, $r> $args;)*
+        };
     }
-    let value = V::from_elems(&src[V::LANES * R..]).and(mask);
-    state.0 = state.0.or(value.shl(s as u32));
-    if s + B > bits {
-        state.1 = value.shr((bits - s) as u32);
+
+    /// Unpacks row `R` (the `R`th value of every lane) at `B` bits.
+    #[inline(always)]
+    fn unpack_row<V: Lane, const B: usize, const R: usize>(
+        input: &[u32],
+        mask: V,
+        out: &mut [V::E],
+    ) {
+        let bits = V::BITS as usize;
+        let (w, s) = (R * B / bits, R * B % bits);
+        let lo = V::from_words(&input[4 * w..]).shr(s as u32);
+        let value = if s + B > bits {
+            lo.or(V::from_words(&input[4 * (w + 1)..]).shl((bits - s) as u32))
+        } else {
+            lo
+        };
+        value.and(mask).to_elems(&mut out[V::LANES * R..]);
+    }
+
+    /// Packs row `R` at `B` bits. `state` is the word being built and the bits carried into the next word.
+    #[inline(always)]
+    fn pack_row<V: Lane, const B: usize, const R: usize>(
+        src: &[V::E],
+        mask: V,
+        out: &mut [u32],
+        state: &mut (V, V),
+    ) {
+        let bits = V::BITS as usize;
+        let (w, s) = (R * B / bits, R * B % bits);
+        if R > 0 && w != (R - R.min(1)) * B / bits {
+            // This row starts the next word: store the finished one. Words are written in order
+            // so only two accumulators are live, instead of all `B` of them.
+            state.0.to_words(&mut out[4 * (w - 1)..]);
+            state.0 = state.1;
+            state.1 = V::zero();
+        }
+        let value = V::from_elems(&src[V::LANES * R..]).and(mask);
+        state.0 = state.0.or(value.shl(s as u32));
+        if s + B > bits {
+            state.1 = value.shr((bits - s) as u32);
+        }
+    }
+
+    /// Defines the unpack and pack kernels for one group of 128 values at `B` bits, `0 < B <= V::BITS`,
+    /// with `$rows` rows (`V::BITS`). Packing masks the values to `B` bits.
+    macro_rules! group_kernels {
+        ($rows:tt, $unpack:ident, $pack:ident) => {
+            // Not `inline(always)`: the width dispatch would then hold a copy of every width's kernel, and at
+            // opt-level 0 each copy keeps its own stack slots, enough to overflow the stack in debug builds.
+            fn $unpack<V: Lane, const B: usize>(input: &[u32], out: &mut [V::E]) {
+                // Fixed lengths let every per-row index be checked at compile time.
+                let (input, out) = (&input[..4 * B], &mut out[..128]);
+                let mask = V::mask(B as u32);
+                for_rows!($rows, V, unpack_row::<B>(input, mask, out));
+            }
+
+            fn $pack<V: Lane, const B: usize>(src: &[V::E], out: &mut [u32]) {
+                let (src, out) = (&src[..128], &mut out[..4 * B]);
+                let mask = V::mask(B as u32);
+                let mut state = (V::zero(), V::zero());
+                for_rows!($rows, V, pack_row::<B>(src, mask, out, &mut state));
+                state.0.to_words(&mut out[4 * (B - 1)..]);
+            }
+        };
+    }
+
+    group_kernels!(32, unpack_group_32, pack_group_32);
+    group_kernels!(64, unpack_group_64, pack_group_64);
+
+    macro_rules! dispatch_bits {
+        ($bit:expr, $f:ident::<$v:ty> $args:tt; $($b:literal)*) => {
+            match $bit {
+                $($b => $f::<$v, $b> $args,)*
+                _ => panic!("Unsupported bit width"),
+            }
+        };
+    }
+
+    pub(in super::super) fn pack_u32<V: Lane<E = u32>>(src: &[u32], out: &mut [u32], bit: u8) {
+        dispatch_bits!(bit, pack_group_32::<V>(src, out);
+            1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
+    }
+
+    pub(in super::super) fn unpack_u32<V: Lane<E = u32>>(input: &[u32], out: &mut [u32], bit: u8) {
+        dispatch_bits!(bit, unpack_group_32::<V>(input, out);
+            1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
+    }
+
+    pub(in super::super) fn pack_u64<V: Lane<E = u64>>(src: &[u64], out: &mut [u32], bit: u8) {
+        dispatch_bits!(bit, pack_group_64::<V>(src, out);
+            1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
+            33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
+    }
+
+    pub(in super::super) fn unpack_u64<V: Lane<E = u64>>(input: &[u32], out: &mut [u64], bit: u8) {
+        dispatch_bits!(bit, unpack_group_64::<V>(input, out);
+            1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
+            33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
     }
 }
 
-/// Defines the unpack and pack kernels for one group of 128 values at `B` bits, `0 < B <= V::BITS`,
-/// with `$rows` rows (`V::BITS`). Packing masks the values to `B` bits.
-macro_rules! group_kernels {
-    ($rows:tt, $unpack:ident, $pack:ident) => {
-        // Not `inline(always)`: the width dispatch would then hold a copy of every width's kernel, and at
-        // opt-level 0 each copy keeps its own stack slots, enough to overflow the stack in debug builds.
-        fn $unpack<V: Lane, const B: usize>(input: &[u32], out: &mut [V::E]) {
-            // Fixed lengths let every per-row index be checked at compile time.
-            let (input, out) = (&input[..4 * B], &mut out[..128]);
-            let mask = V::mask(B as u32);
-            for_rows!($rows, V, unpack_row::<B>(input, mask, out));
+/// Compact loop-based interleaved group kernels for Wasm, avoiding 96 unrolled width kernels.
+#[cfg(any(target_family = "wasm", test))]
+mod compact {
+    use super::Lane;
+
+    pub(super) fn unpack_group<V: Lane>(input: &[u32], out: &mut [V::E], bit: u8) {
+        let b = usize::from(bit);
+        let bits = V::BITS as usize;
+        assert!(b >= 1 && b <= bits, "Unsupported bit width");
+        let (input, out) = (&input[..4 * b], &mut out[..128]);
+        let mask = V::mask(u32::from(bit));
+        for r in 0..bits {
+            let bit_pos = r * b;
+            let (w, s) = (bit_pos / bits, bit_pos % bits);
+            let lo = V::from_words(&input[4 * w..]).shr(s as u32);
+            let value = if s + b > bits {
+                lo.or(V::from_words(&input[4 * (w + 1)..]).shl((bits - s) as u32))
+            } else {
+                lo
+            };
+            value.and(mask).to_elems(&mut out[V::LANES * r..]);
         }
+    }
 
-        fn $pack<V: Lane, const B: usize>(src: &[V::E], out: &mut [u32]) {
-            let (src, out) = (&src[..128], &mut out[..4 * B]);
-            let mask = V::mask(B as u32);
-            let mut state = (V::zero(), V::zero());
-            for_rows!($rows, V, pack_row::<B>(src, mask, out, &mut state));
-            state.0.to_words(&mut out[4 * (B - 1)..]);
+    pub(super) fn pack_group<V: Lane>(src: &[V::E], out: &mut [u32], bit: u8) {
+        let b = usize::from(bit);
+        let bits = V::BITS as usize;
+        assert!(b >= 1 && b <= bits, "Unsupported bit width");
+        let (src, out) = (&src[..128], &mut out[..4 * b]);
+        let mask = V::mask(u32::from(bit));
+        let mut state = (V::zero(), V::zero());
+        let mut prev_w = 0;
+        for r in 0..bits {
+            let bit_pos = r * b;
+            let (w, s) = (bit_pos / bits, bit_pos % bits);
+            if w != prev_w {
+                state.0.to_words(&mut out[4 * prev_w..]);
+                state.0 = state.1;
+                state.1 = V::zero();
+                prev_w = w;
+            }
+            let value = V::from_elems(&src[V::LANES * r..]).and(mask);
+            state.0 = state.0.or(value.shl(s as u32));
+            if s + b > bits {
+                state.1 = value.shr((bits - s) as u32);
+            }
         }
-    };
+        state.0.to_words(&mut out[4 * (b - 1)..]);
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub(in super::super) fn pack_u32<V: Lane<E = u32>>(src: &[u32], out: &mut [u32], bit: u8) {
+        pack_group::<V>(src, out, bit);
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub(in super::super) fn unpack_u32<V: Lane<E = u32>>(input: &[u32], out: &mut [u32], bit: u8) {
+        unpack_group::<V>(input, out, bit);
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub(in super::super) fn pack_u64<V: Lane<E = u64>>(src: &[u64], out: &mut [u32], bit: u8) {
+        pack_group::<V>(src, out, bit);
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub(in super::super) fn unpack_u64<V: Lane<E = u64>>(input: &[u32], out: &mut [u64], bit: u8) {
+        unpack_group::<V>(input, out, bit);
+    }
 }
 
-group_kernels!(32, unpack_group_32, pack_group_32);
-group_kernels!(64, unpack_group_64, pack_group_64);
-
-macro_rules! dispatch_bits {
-    ($bit:expr, $f:ident::<$v:ty> $args:tt; $($b:literal)*) => {
-        match $bit {
-            $($b => $f::<$v, $b> $args,)*
-            _ => panic!("Unsupported bit width"),
-        }
-    };
-}
-
-pub(super) fn pack_u32<V: Lane<E = u32>>(src: &[u32], out: &mut [u32], bit: u8) {
-    dispatch_bits!(bit, pack_group_32::<V>(src, out);
-        1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
-}
-
-pub(super) fn unpack_u32<V: Lane<E = u32>>(input: &[u32], out: &mut [u32], bit: u8) {
-    dispatch_bits!(bit, unpack_group_32::<V>(input, out);
-        1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
-}
-
-pub(super) fn pack_u64<V: Lane<E = u64>>(src: &[u64], out: &mut [u32], bit: u8) {
-    dispatch_bits!(bit, pack_group_64::<V>(src, out);
-        1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
-        33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
-}
-
-pub(super) fn unpack_u64<V: Lane<E = u64>>(input: &[u32], out: &mut [u64], bit: u8) {
-    dispatch_bits!(bit, unpack_group_64::<V>(input, out);
-        1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
-        33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
-}
+#[cfg(target_family = "wasm")]
+pub(super) use compact::{pack_u32, pack_u64, unpack_u32, unpack_u64};
+#[cfg(not(target_family = "wasm"))]
+pub(super) use unrolled::{pack_u32, pack_u64, unpack_u32, unpack_u64};
 
 impl LaneElem for u32 {
     #[inline]
@@ -563,5 +648,36 @@ pub(super) mod tests {
     #[test]
     fn portable_matches_model() {
         check_backend::<Arrays>();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    struct CompactArrays;
+
+    #[cfg(not(target_family = "wasm"))]
+    impl Backend for CompactArrays {
+        type V32 = P32;
+        type V64 = P64;
+
+        fn pack32(src: &[u32], out: &mut [u32], bit: u8) {
+            compact::pack_group::<P32>(src, out, bit);
+        }
+
+        fn unpack32(input: &[u32], out: &mut [u32], bit: u8) {
+            compact::unpack_group::<P32>(input, out, bit);
+        }
+
+        fn pack64(src: &[u64], out: &mut [u32], bit: u8) {
+            compact::pack_group::<P64>(src, out, bit);
+        }
+
+        fn unpack64(input: &[u32], out: &mut [u64], bit: u8) {
+            compact::unpack_group::<P64>(input, out, bit);
+        }
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn compact_matches_model() {
+        check_backend::<CompactArrays>();
     }
 }
