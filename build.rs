@@ -98,6 +98,12 @@ fn build_fastpfor() {
 
 /// Build script entry point.
 fn main() {
+    // When optimizing for size, the portable codecs use small loops instead of a kernel per bit width.
+    println!("cargo::rustc-check-cfg=cfg(fastpfor_compact)");
+    if std::env::var("OPT_LEVEL").is_ok_and(|level| level == "s" || level == "z") {
+        println!("cargo::rustc-cfg=fastpfor_compact");
+    }
+
     #[cfg(feature = "cpp")]
     build_fastpfor();
 }

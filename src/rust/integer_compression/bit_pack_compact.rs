@@ -1,10 +1,9 @@
-//! Compact loop-based 32-value bit-packing kernels for WebAssembly.
+//! Loop-based 32-value bit-packing kernels, used instead of the unrolled ones when this crate is
+//! optimized for size (`opt-level` `"s"` or `"z"`, see `build.rs`).
 //!
-//! On native targets, `bit_pack32`, `bit_unpack32`, and `bit_pack64` expand a
-//! separate unrolled kernel per bit width (33 for `u32`, 64 for `u64`), which
-//! adds tens to hundreds of KiB of Wasm code. On `wasm`, these small loops
-//! implement the exact same little-endian bitstream layout in a fraction of
-//! the binary size.
+//! They read and write the same bytes as [`bit_pack32`](super::bit_pack32),
+//! [`bit_unpack32`](super::bit_unpack32) and [`bit_pack64`](super::bit_pack64), which hold a
+//! separate kernel for each bit width.
 
 /// Packs 32 `u32` values from `input[inpos..]` into `output[outpos..]` at `bit` bits each.
 pub fn pack32(input: &[u32], inpos: usize, output: &mut [u32], outpos: usize, bit: u8) {
@@ -119,7 +118,7 @@ pub fn unpack64(input: &[u32], inpos: usize, output: &mut [u64], outpos: usize, 
     }
 }
 
-#[cfg(all(test, not(target_family = "wasm")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::rust::integer_compression::{bit_pack32, bit_pack64, bit_unpack32};

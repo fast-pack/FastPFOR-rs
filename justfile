@@ -178,6 +178,8 @@ semver *args:  (cargo-install 'cargo-semver-checks')
 # Run all tests
 test:
     cargo test --workspace --all-targets --features _all_compatible,__testing
+    # The portable codecs use other kernels when optimized for size
+    cargo test --lib --tests --no-default-features --features __testing --config 'profile.test.package.fastpfor.opt-level="s"'
     cargo test --doc --workspace --features _all_compatible,__testing
 
 # Test with a specific SIMD mode (portable, native)
