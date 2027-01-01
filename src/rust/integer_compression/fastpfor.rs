@@ -90,7 +90,7 @@ impl<T, F: Fn(&[u32], usize, &mut [T], usize, u8) + Copy> UnpackFn<T> for F {}
 pub struct FastPForBlock<L: Layout, T: FastPForInt, const N: usize, K: Kernels = Auto> {
     /// Exception values indexed by bit width difference
     exception_buffers: T::ExceptionBuffers,
-    /// Metadata buffer for encoding/decoding
+    /// Metadata buffer for encoding (allocated lazily on first encode)
     bytes_container: Vec<u8>,
     /// Maximum integers per page
     page_size: u32,
@@ -128,7 +128,7 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
             });
         }
         Ok(Self {
-            bytes_container: Vec::with_capacity((3 * page_size / N as u32 + page_size) as usize),
+            bytes_container: Vec::new(),
             page_size,
             exception_buffers: T::new_exception_buffers(),
             data_pointers: T::new_data_pointers(),
@@ -265,6 +265,8 @@ impl<L: Layout, T: FastPForInt, const N: usize, K: Kernels> FastPForBlock<L, T, 
         // Data pointers to 0
         self.data_pointers.as_mut().fill(0);
         self.bytes_container.clear();
+        self.bytes_container
+            .reserve((3 * this_size / N as u32 + this_size) as usize);
 
         let mut tmp_input_offset = input_offset.position() as u32;
         let final_input_offset = tmp_input_offset + this_size - N as u32;
