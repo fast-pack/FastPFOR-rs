@@ -204,15 +204,6 @@ the format, value width and block size in the codec's name are the only choices 
 fastpfor = { version = "0.10", default-features = false, features = ["rust"] }
 ```
 
-The portable code has an unrolled kernel for each bit width. When this crate is optimized for size (`opt-level` `"s"`
-or `"z"`), it uses much smaller loops instead, which are slower. The data is the same. In a project optimized for size,
-this keeps the unrolled kernels:
-
-```toml
-[profile.release.package.fastpfor]
-opt-level = 3
-```
-
 **Advanced:** benchmarks, tests and low-level code can choose the implementation in code instead.
 `FastPForBlock` and `FastPForCodec`, which the named codecs are aliases of, take it as their last type parameter:
 `Auto` (the default: the behavior above) or `Portable` (always the portable code).
