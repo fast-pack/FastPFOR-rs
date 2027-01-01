@@ -217,23 +217,80 @@ macro_rules! dispatch_bits {
     };
 }
 
+/// Unpacks one group of 128 values like the unrolled kernels, with one loop for every width.
+fn unpack_group_loop<V: Lane>(input: &[u32], out: &mut [V::E], bit: u8) {
+    let b = usize::from(bit);
+    let bits = V::BITS as usize;
+    assert!(b >= 1 && b <= bits, "Unsupported bit width");
+    let (input, out) = (&input[..4 * b], &mut out[..128]);
+    let mask = V::mask(u32::from(bit));
+    for r in 0..bits {
+        let (w, s) = (r * b / bits, r * b % bits);
+        let lo = V::from_words(&input[4 * w..]).shr(s as u32);
+        let value = if s + b > bits {
+            lo.or(V::from_words(&input[4 * (w + 1)..]).shl((bits - s) as u32))
+        } else {
+            lo
+        };
+        value.and(mask).to_elems(&mut out[V::LANES * r..]);
+    }
+}
+
+/// Packs one group of 128 values like the unrolled kernels, with one loop for every width.
+fn pack_group_loop<V: Lane>(src: &[V::E], out: &mut [u32], bit: u8) {
+    let b = usize::from(bit);
+    let bits = V::BITS as usize;
+    assert!(b >= 1 && b <= bits, "Unsupported bit width");
+    let (src, out) = (&src[..128], &mut out[..4 * b]);
+    let mask = V::mask(u32::from(bit));
+    // The word being built, and the bits carried into the next word.
+    let mut state = (V::zero(), V::zero());
+    let mut prev_w = 0;
+    for r in 0..bits {
+        let (w, s) = (r * b / bits, r * b % bits);
+        if w != prev_w {
+            state.0.to_words(&mut out[4 * prev_w..]);
+            state = (state.1, V::zero());
+            prev_w = w;
+        }
+        let value = V::from_elems(&src[V::LANES * r..]).and(mask);
+        state.0 = state.0.or(value.shl(s as u32));
+        if s + b > bits {
+            state.1 = value.shr((bits - s) as u32);
+        }
+    }
+    state.0.to_words(&mut out[4 * (b - 1)..]);
+}
+
 pub(super) fn pack_u32<V: Lane<E = u32>>(src: &[u32], out: &mut [u32], bit: u8) {
+    if cfg!(fastpfor_compact) {
+        return pack_group_loop::<V>(src, out, bit);
+    }
     dispatch_bits!(bit, pack_group_32::<V>(src, out);
         1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
 }
 
 pub(super) fn unpack_u32<V: Lane<E = u32>>(input: &[u32], out: &mut [u32], bit: u8) {
+    if cfg!(fastpfor_compact) {
+        return unpack_group_loop::<V>(input, out, bit);
+    }
     dispatch_bits!(bit, unpack_group_32::<V>(input, out);
         1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
 }
 
 pub(super) fn pack_u64<V: Lane<E = u64>>(src: &[u64], out: &mut [u32], bit: u8) {
+    if cfg!(fastpfor_compact) {
+        return pack_group_loop::<V>(src, out, bit);
+    }
     dispatch_bits!(bit, pack_group_64::<V>(src, out);
         1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
         33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
 }
 
 pub(super) fn unpack_u64<V: Lane<E = u64>>(input: &[u32], out: &mut [u64], bit: u8) {
+    if cfg!(fastpfor_compact) {
+        return unpack_group_loop::<V>(input, out, bit);
+    }
     dispatch_bits!(bit, unpack_group_64::<V>(input, out);
         1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
         33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
@@ -563,5 +620,30 @@ pub(super) mod tests {
     #[test]
     fn portable_matches_model() {
         check_backend::<Arrays>();
+    }
+
+    struct LoopArrays;
+
+    impl Backend for LoopArrays {
+        type V32 = P32;
+        type V64 = P64;
+
+        fn pack32(src: &[u32], out: &mut [u32], bit: u8) {
+            pack_group_loop::<P32>(src, out, bit);
+        }
+        fn unpack32(input: &[u32], out: &mut [u32], bit: u8) {
+            unpack_group_loop::<P32>(input, out, bit);
+        }
+        fn pack64(src: &[u64], out: &mut [u32], bit: u8) {
+            pack_group_loop::<P64>(src, out, bit);
+        }
+        fn unpack64(input: &[u32], out: &mut [u64], bit: u8) {
+            unpack_group_loop::<P64>(input, out, bit);
+        }
+    }
+
+    #[test]
+    fn loops_match_model() {
+        check_backend::<LoopArrays>();
     }
 }

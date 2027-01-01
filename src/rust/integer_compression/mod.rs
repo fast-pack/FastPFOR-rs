@@ -1,5 +1,6 @@
 pub mod bit_pack32;
 pub mod bit_pack64;
+pub mod bit_pack_compact;
 pub mod bit_unpack32;
 pub mod fastpfor;
 pub mod fastpfor32;
